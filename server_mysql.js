@@ -35,28 +35,47 @@ connection.connect((err) => {
         id INT AUTO_INCREMENT PRIMARY KEY,
         nome VARCHAR(255) NOT NULL
       )`;
-      connection.query( createTableQuery, (err) => {
-        if (err) {
-          console.error('Erro ao criar tabela: ', err.stack );
-          return;
-        }
-      } );
+    connection.query( createTableQuery, (err) => {
+      if (err) {
+        console.error('Erro ao criar tabela: ', err.stack );          
+        return;
+      }
+   });
 
     // Cria a tabela 'idioma_preferido' caso ela não exista
     const createTableidiomaQuery = `
-        CREATE TABLE IF NOT EXISTS alunos(
+        CREATE TABLE IF NOT EXISTS idioma_preferido(
         id INT AUTO_INCREMENT PRIMARY KEY,
         nome VARCHAR(255) NOT NULL,
         idioma_preferido VARCHAR(10) DEFAULT 'pt'
         )`;
 
-        connection.query(createTableidiomaQuery, (err) => {
-        if (err) {
+    connection.query(createTableidiomaQuery, (err) => {
+      if (err) {
         console.error('Erro ao criar tabela: ', err.stack);
         return;            
-        }
+      }
+    });
+
+    // Cria a tabela 'progresso_aprendizado' caso ela não exista
+    const createTableProgressoQuery = `
+      CREATE TABLE IF NOT EXISTS progresso_aprendizado(
+        id_progresso INT AUTO_INCREMENT PRIMARY KEY,
+        id_usuario INT NOT NULL,
+        modulo_id INT NOT NULL,
+        minutos_praticados INT NOT NULL,
+        licoes_concluidas INT NOT NULL,
+        data_registro DATE NOT NULL
+      )`;
+
+    connection.query(createTableProgressoQuery, (err) => {
+      if (err) {
+        console.error('Erro ao criar tabela: ', err.stack);
+        return;
+      }
     });
 });
+
 
 app.get('/alunos', (req, res) => {
   connection.query('SELECT * FROM alunos', (err, results) => {
@@ -67,52 +86,51 @@ app.get('/alunos', (req, res) => {
   });
 });
 
+  app.get('/idioma_preferido', (req, res) => {
+  connection.query('SELECT * FROM idioma_preferido', (err, results) => {
+    if (err) {
+      return res.status(500).json({ erro: 'Erro ao buscar idiomas'});
+    }
+    res.json(results);
+  });
+});
+
+  app.get('/progresso', (req, res) => {
+  connection.query('SELECT * FROM progresso_aprendizado', (err, results) => {
+    if (err) {
+      return res.status(500).json({ erro: 'Erro ao buscar progresso de aprendizado'});
+    }
+    res.json(results);
+  });
+});
+
+app.post('/progresso', (req, res) => {
+  const { id_usuario, modulo_id, minutos_praticados, licoes_concluidas, data_registro } = req.body;
+
+  const insertQuery = `
+    INSERT INTO progresso_aprendizado (id_usuario, modulo_id, minutos_praticados, licoes_concluidas, data_registro)
+    VALUES (?, ?, ?, ?, ?)
+  `;
+
+  connection.query(
+    insertQuery,
+    [id_usuario, modulo_id, minutos_praticados, licoes_concluidas, data_registro],
+    (err, results) => {
+      if (err) {
+        return res.status(500).json({ erro: 'Erro ao registrar progresso de aprendizado'});
+      }
+      res.json({
+        id_progresso: results.insertId,
+        id_usuario,
+        modulo_id,
+        minutos_praticados,
+        licoes_concluidas,
+        data_registro
+      });
+    }
+  );
+});
 
 app.listen(port, () => {
   console.log(`Servidor rodando em http://localhost:${port}/`);
 });
-
-
-//------ teste do projeto ------
-
-// Cria a tabela 'idioma_preferido' caso ela não exista
-// const createTableQuery = `
-//   CREATE TABLE IF NOT EXISTS alunos(
-//     id INT AUTO_INCREMENT PRIMARY KEY,
-//     nome VARCHAR(255) NOT NULL,
-//     idioma_preferido VARCHAR(10) DEFAULT 'pt'
-//   )`;
-
-// connection.query(createTableQuery, (err) => {
-//   if (err) {
-//     console.error('Erro ao criar tabela: ', err.stack);
-//     return;
-//   }
-// });
-
-// const translate = require('@vitalets/google-translate-api');
-
-// // Rota para tradução instantânea de frases e conversas
-// app.post('/traduzir', async (req, res) => {
-//   const { texto, idiomaOrigem, idiomaDestino } = req.body;
-
-//   if (!texto || !idiomaDestino) {
-//     return res.status(400).json({ erro: 'Texto e idioma de destino são obrigatórios' });
-//   }
-
-//   try {
-//     const resultado = await translate(texto, {
-//       from: idiomaOrigem || 'auto', // 'auto' detecta o idioma automaticamente
-//       to: idiomaDestino
-//     });
-
-//     res.json({
-//       textoOriginal: texto,
-//       textoTraduzido: resultado.text,
-//       idiomaDetectado: resultado.from.language.iso
-//     });
-//   } catch (err) {
-//     console.error('Erro na tradução: ', err);
-//     return res.status(500).json({ erro: 'Erro ao processar a tradução' });
-//   }
-// });
