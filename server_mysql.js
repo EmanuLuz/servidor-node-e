@@ -6,14 +6,12 @@ const cors = require('cors');
 const app = express();
 const port = 3000;
 
-// Use o cors
 app.use(cors());
-
 // Middleware para o Express enternder JSON no corpo da requisição (req.body)
 app.use(express.json());
 
 
-// 1. Configura a conexão com o MySQL
+// Configura a conexão com o MySQL
 const connection = mysql.createConnection({
   host: 'localhost',
   user: 'root',
@@ -95,8 +93,27 @@ connection.connect((err) => {
         return;
       }
     });
+
+    // Cria a tabela 'vocabulario_recomendado' caso ela não exista
+    const createTableVocabularioQuery = `
+      CREATE TABLE IF NOT EXISTS vocabulario_recomendado(
+        id_recomendacao INT AUTO_INCREMENT PRIMARY KEY,
+        id_usuario INT NOT NULL,
+        palavra_expressao VARCHAR(150) NOT NULL,
+        traducao VARCHAR(150) NOT NULL,
+        frequencia_uso INT DEFAULT 1,
+        data_ultima_ocorrencia DATE NOT NULL
+      )`;
+
+    connection.query(createTableVocabularioQuery, (err) => {
+      if (err) {
+        console.error('Erro ao criar tabela vocabulario: ', err.stack);
+        return;
+     }
+    });
+  });
     
-    // Rota de Cadastro de Usuário
+// Rota de Cadastro de Usuário
 app.post('/api/usuarios', (req, res) => {
   const { nome, email, senha, data_nascimento, faixa_etaria, tipo_perfil } = req.body;
 
@@ -158,8 +175,6 @@ app.post('/api/login', (req, res) => {
       usuario: results[0]
     });
   });
-});
-    
 });
 
 app.get('/alunos', (req, res) => {
@@ -234,6 +249,65 @@ app.delete('/api/progresso/:id_progresso', (req, res) => {
         return res.status(500).json({ message: 'Erro ao excluir registro.' });
       }
       res.json({ message: 'Registro excluído com sucesso!' });
+    }
+  );
+});
+
+app.get('/api/vocabulario/:id_usuario', (req, res) => {
+  const { id_usuario } = req.params;
+  connection.query(
+    'SELECT * FROM vocabulario_recomendado WHERE id_usuario = ? ORDER BY id_recomendacao DESC',
+    [id_usuario],
+    (err, results) => {
+      if (err) {
+        console.error('Erro ao buscar vocabulário:', err);
+        return res.status(500).json({ erro: 'Erro ao buscar vocabulário' });
+      }
+      res.json(results);
+    }
+  );
+});
+
+app.post('/api/vocabulario', (req, res) => {
+  const { id_usuario, palavra_expressao, traducao, frequencia_uso } = req.body;
+  const dataHoje = new Date().toISOString().split('T')[0];
+
+  const insertQuery = `
+    INSERT INTO vocabulario_recomendado (id_usuario, palavra_expressao, traducao, frequencia_uso, data_ultima_ocorrencia)
+    VALUES (?, ?, ?, ?, ?)
+  `;
+
+  connection.query(
+    insertQuery,
+    [id_usuario, palavra_expressao, traducao, frequencia_uso || 1, dataHoje],
+    (err, results) => {
+      if (err) {
+        console.error('Erro ao salvar vocabulário:', err);
+        return res.status(500).json({ erro: 'Erro ao salvar vocabulário' });
+      }
+      res.status(201).json({
+        id_recomendacao: results.insertId,
+        id_usuario,
+        palavra_expressao,
+        traducao,
+        frequencia_uso: frequencia_uso || 1,
+        data_ultima_ocorrencia: dataHoje
+      });
+    }
+  );
+});
+
+app.delete('/api/vocabulario/:id_recomendacao', (req, res) => {
+  const { id_recomendacao } = req.params;
+  connection.query(
+    'DELETE FROM vocabulario_recomendado WHERE id_recomendacao = ?',
+    [id_recomendacao],
+    (err, results) => {
+      if (err) {
+        console.error('Erro ao excluir palavra:', err);
+        return res.status(500).json({ message: 'Erro ao excluir palavra.' });
+      }
+      res.json({ message: 'Palavra excluída com sucesso!' });
     }
   );
 });
