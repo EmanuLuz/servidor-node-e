@@ -29,6 +29,27 @@ connection.connect((err) => {
     }
     console.log('Conectado ao MySQL com sucesso!');
 
+    // Cria a tabela 'usuario' caso ela não exista
+    const createTableUsuarioQuery = `
+      CREATE TABLE IF NOT EXISTS usuario(
+        id_usuario INT AUTO_INCREMENT PRIMARY KEY,
+        nome VARCHAR(100) NOT NULL,
+        email VARCHAR(100) NOT NULL UNIQUE,
+        senha_hash VARCHAR(255) NOT NULL,
+        data_nascimento DATE NOT NULL,
+        faixa_etaria ENUM('8_14', '15_17', 'adulto') NOT NULL,
+        tipo_perfil ENUM('aluno', 'professor', 'admin') NOT NULL,
+        id_turma INT,
+        data_cadastro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`;
+
+    connection.query(createTableUsuarioQuery, (err) => {
+      if (err) {
+        console.error('Erro ao criar tabela usuario: ', err.stack);
+        return;
+      }
+    });
+
     // Cria a tabela 'alunos'  caso ela não exista
     const createTableQuery = `
       CREATE TABLE IF NOT EXISTS alunos(
@@ -74,8 +95,72 @@ connection.connect((err) => {
         return;
       }
     });
+    
+    // Rota de Cadastro de Usuário
+app.post('/api/usuarios', (req, res) => {
+  const { nome, email, senha, data_nascimento, faixa_etaria, tipo_perfil } = req.body;
+
+  if (!nome || !email || !senha || !data_nascimento || !faixa_etaria || !tipo_perfil) {
+    return res.status(400).json({ message: 'Preencha todos os campos obrigatórios.' });
+  }
+
+  const insertQuery = `
+    INSERT INTO usuario (nome, email, senha_hash, data_nascimento, faixa_etaria, tipo_perfil)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `;
+
+  connection.query(
+    insertQuery,
+    [nome, email, senha, data_nascimento, faixa_etaria, tipo_perfil],
+    (err, results) => {
+      if (err) {
+        if (err.code === 'ER_DUP_ENTRY') {
+          return res.status(400).json({ message: 'Este e-mail já está cadastrado.' });
+        }
+        console.error('Erro ao cadastrar usuário:', err);
+        return res.status(500).json({ message: 'Erro ao cadastrar usuário no banco de dados.' });
+      }
+
+      res.status(201).json({
+        message: 'Conta criada com sucesso!',
+        id_usuario: results.insertId
+      });
+    }
+  );
 });
 
+// Rota de Login
+app.post('/api/login', (req, res) => {
+  const { email, senha } = req.body;
+
+  if (!email || !senha) {
+    return res.status(400).json({ message: 'Informe e-mail e senha.' });
+  }
+
+  const selectQuery = `
+    SELECT id_usuario, nome, email, faixa_etaria, tipo_perfil 
+    FROM usuario 
+    WHERE email = ? AND senha_hash = ?
+  `;
+
+  connection.query(selectQuery, [email, senha], (err, results) => {
+    if (err) {
+      console.error('Erro no login:', err);
+      return res.status(500).json({ message: 'Erro ao consultar usuário no servidor.' });
+    }
+
+    if (results.length === 0) {
+      return res.status(401).json({ message: 'E-mail ou senha inválidos.' });
+    }
+
+    res.json({
+      message: 'Login realizado com sucesso!',
+      usuario: results[0]
+    });
+  });
+});
+    
+});
 
 app.get('/alunos', (req, res) => {
   connection.query('SELECT * FROM alunos', (err, results) => {
@@ -95,8 +180,16 @@ app.get('/alunos', (req, res) => {
   });
 });
 
-  app.get('/progresso', (req, res) => {
-  connection.query('SELECT * FROM progresso_aprendizado', (err, results) => {
+  // app.get('/progresso', (req, res) => {
+  // connection.query('SELECT * FROM progresso_aprendizado', (err, results) => {
+app.get('/progresso/:id_usuario', (req, res) => {
+  console.log("chamou progresso no servidor");
+  const { id_usuario } = req.params;
+  console.log("o parametro ", id_usuario)
+  connection.query(
+    `SELECT * FROM progresso_aprendizado WHERE id_usuario = ${id_usuario} ORDER BY data_registro DESC`,
+    [id_usuario],
+    (err, results) => {
     if (err) {
       return res.status(500).json({ erro: 'Erro ao buscar progresso de aprendizado'});
     }
@@ -104,7 +197,7 @@ app.get('/alunos', (req, res) => {
   });
 });
 
-app.post('/progresso', (req, res) => {
+app.post('/api/progresso', (req, res) => {
   const { id_usuario, modulo_id, minutos_praticados, licoes_concluidas, data_registro } = req.body;
 
   const insertQuery = `
@@ -127,6 +220,20 @@ app.post('/progresso', (req, res) => {
         licoes_concluidas,
         data_registro
       });
+    }
+  );
+});
+
+app.delete('/api/progresso/:id_progresso', (req, res) => {
+  const { id_progresso } = req.params;
+  connection.query(
+    'DELETE FROM progresso_aprendizado WHERE id_progresso = ?',
+    [id_progresso],
+    (err, results) => {
+      if (err) {
+        return res.status(500).json({ message: 'Erro ao excluir registro.' });
+      }
+      res.json({ message: 'Registro excluído com sucesso!' });
     }
   );
 });
