@@ -111,6 +111,25 @@ connection.connect((err) => {
         return;
      }
     });
+
+    // Cria a tabela 'traducoes_chat' (RF06) caso ela não exista
+    const createTableTraducoesQuery = `
+      CREATE TABLE IF NOT EXISTS traducoes_chat(
+        id_traducao INT AUTO_INCREMENT PRIMARY KEY,
+        id_usuario INT NOT NULL,
+        idioma_origem VARCHAR(20) NOT NULL,
+        idioma_destino VARCHAR(20) NOT NULL,
+        texto_original TEXT NOT NULL,
+        texto_traduzido TEXT NOT NULL,
+        data_hora TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`;
+
+  connection.query(createTableTraducoesQuery, (err) => {
+    if (err) {
+      console.error('Erro ao criar tabela traducoes_chat: ', err.stack);
+      return;
+    }
+  });
   });
     
 // Rota de Cadastro de Usuário
@@ -253,6 +272,7 @@ app.delete('/api/progresso/:id_progresso', (req, res) => {
   );
 });
 
+// Rota para o vocabulario
 app.get('/api/vocabulario/:id_usuario', (req, res) => {
   const { id_usuario } = req.params;
   connection.query(
@@ -308,6 +328,68 @@ app.delete('/api/vocabulario/:id_recomendacao', (req, res) => {
         return res.status(500).json({ message: 'Erro ao excluir palavra.' });
       }
       res.json({ message: 'Palavra excluída com sucesso!' });
+    }
+  );
+});
+
+app.get('/api/traducoes/:id_usuario', (req, res) => {
+  const { id_usuario } = req.params;
+  connection.query(
+    'SELECT * FROM traducoes_chat WHERE id_usuario = ? ORDER BY id_traducao DESC',
+    [id_usuario],
+    (err, results) => {
+      if (err) {
+        console.error('Erro ao buscar traduções:', err);
+        return res.status(500).json({ erro: 'Erro ao buscar histórico de traduções.' });
+      }
+      res.json(results);
+    }
+  );
+});
+
+app.post('/api/traducoes', (req, res) => {
+  const { id_usuario, idioma_origem, idioma_destino, texto_original, texto_traduzido } = req.body;
+
+  if (!id_usuario || !texto_original || !texto_traduzido) {
+    return res.status(400).json({ message: 'Dados incompletos para salvar tradução.' });
+  }
+
+  const insertQuery = `
+    INSERT INTO traducoes_chat (id_usuario, idioma_origem, idioma_destino, texto_original, texto_traduzido)
+    VALUES (?, ?, ?, ?, ?)
+  `;
+
+  connection.query(
+    insertQuery,
+    [id_usuario, idioma_origem, idioma_destino, texto_original, texto_traduzido],
+    (err, results) => {
+      if (err) {
+        console.error('Erro ao salvar tradução:', err);
+        return res.status(500).json({ erro: 'Erro ao salvar tradução no banco.' });
+      }
+      res.status(201).json({
+        id_traducao: results.insertId,
+        id_usuario,
+        idioma_origem,
+        idioma_destino,
+        texto_original,
+        texto_traduzido
+      });
+    }
+  );
+});
+
+app.delete('/api/traducoes/usuario/:id_usuario', (req, res) => {
+  const { id_usuario } = req.params;
+  connection.query(
+    'DELETE FROM traducoes_chat WHERE id_usuario = ?',
+    [id_usuario],
+    (err) => {
+      if (err) {
+        console.error('Erro ao limpar histórico de traduções:', err);
+        return res.status(500).json({ message: 'Erro ao limpar histórico.' });
+      }
+      res.json({ message: 'Histórico limpo com sucesso!' });
     }
   );
 });
