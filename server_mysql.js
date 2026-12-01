@@ -96,14 +96,16 @@ connection.connect((err) => {
 
     // Cria a tabela 'vocabulario_recomendado' caso ela não exista
     const createTableVocabularioQuery = `
-      CREATE TABLE IF NOT EXISTS vocabulario_recomendado(
-        id_recomendacao INT AUTO_INCREMENT PRIMARY KEY,
-        id_usuario INT NOT NULL,
-        palavra_expressao VARCHAR(150) NOT NULL,
-        traducao VARCHAR(150) NOT NULL,
-        frequencia_uso INT DEFAULT 1,
-        data_ultima_ocorrencia DATE NOT NULL
-      )`;
+    CREATE TABLE IF NOT EXISTS vocabulario_recomendado(
+      id_recomendacao INT AUTO_INCREMENT PRIMARY KEY,
+      id_usuario INT NOT NULL,
+      palavra_expressao VARCHAR(150) NOT NULL,
+      traducao VARCHAR(150) NOT NULL,
+      frequencia_uso INT DEFAULT 1,
+      estilo_vocabulario VARCHAR(20) NOT NULL DEFAULT 'simples',
+      tamanho_fonte INT NOT NULL DEFAULT 16,
+      data_ultima_ocorrencia DATE NOT NULL
+    )`;
 
     connection.query(createTableVocabularioQuery, (err) => {
       if (err) {
