@@ -1,7 +1,7 @@
 const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
-
+const bcrypt = require('bcryptjs');
 
 const app = express();
 const port = 3000;
@@ -65,8 +65,10 @@ connection.connect((err) => {
     const createTableidiomaQuery = `
         CREATE TABLE IF NOT EXISTS idioma_preferido(
         id INT AUTO_INCREMENT PRIMARY KEY,
+        id_usuario INT NOT NULL,
         nome VARCHAR(255) NOT NULL,
-        idioma_preferido VARCHAR(10) DEFAULT 'pt'
+        idioma_preferido VARCHAR(10) DEFAULT 'pt',
+        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
         )`;
 
     connection.query(createTableidiomaQuery, (err) => {
@@ -84,7 +86,8 @@ connection.connect((err) => {
         modulo_id INT NOT NULL,
         minutos_praticados INT NOT NULL,
         licoes_concluidas INT NOT NULL,
-        data_registro DATE NOT NULL
+        data_registro DATE NOT NULL,
+        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
       )`;
 
     connection.query(createTableProgressoQuery, (err) => {
@@ -104,7 +107,8 @@ connection.connect((err) => {
       frequencia_uso INT DEFAULT 1,
       estilo_vocabulario VARCHAR(20) NOT NULL DEFAULT 'simples',
       tamanho_fonte INT NOT NULL DEFAULT 16,
-      data_ultima_ocorrencia DATE NOT NULL
+      data_ultima_ocorrencia DATE NOT NULL,
+      FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
     )`;
 
     connection.query(createTableVocabularioQuery, (err) => {
@@ -123,7 +127,8 @@ connection.connect((err) => {
         idioma_destino VARCHAR(20) NOT NULL,
         texto_original TEXT NOT NULL,
         texto_traduzido TEXT NOT NULL,
-        data_hora TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        data_hora TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
       )`;
 
   connection.query(createTableTraducoesQuery, (err) => {
@@ -135,36 +140,44 @@ connection.connect((err) => {
   });
     
 // Rota de Cadastro de Usuário
-app.post('/api/usuarios', (req, res) => {
+app.post('/api/usuarios', async (req, res) => {
   const { nome, email, senha, data_nascimento, faixa_etaria, tipo_perfil } = req.body;
 
   if (!nome || !email || !senha || !data_nascimento || !faixa_etaria || !tipo_perfil) {
-    return res.status(400).json({ message: 'Preencha todos os campos obrigatórios.' });
-  }
+  return res.status(400).json({ message: 'Preencha todos os campos obrigatórios.' });
+}
 
-  const insertQuery = `
-    INSERT INTO usuario (nome, email, senha_hash, data_nascimento, faixa_etaria, tipo_perfil)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `;
+  try {
+    // Gera o hash criptografado da senha (salt rounds = 10)
+    const senhaHash = await bcrypt.hash(senha, 10);
 
-  connection.query(
-    insertQuery,
-    [nome, email, senha, data_nascimento, faixa_etaria, tipo_perfil],
-    (err, results) => {
-      if (err) {
-        if (err.code === 'ER_DUP_ENTRY') {
-          return res.status(400).json({ message: 'Este e-mail já está cadastrado.' });
+    const insertQuery = `
+      INSERT INTO usuario (nome, email, senha_hash, data_nascimento, faixa_etaria, tipo_perfil)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `;
+
+    connection.query(
+      insertQuery,
+      [nome, email, senhaHash, data_nascimento, faixa_etaria, tipo_perfil],
+      (err, results) => {
+        if (err) {
+          if (err.code === 'ER_DUP_ENTRY') {
+            return res.status(400).json({ message: 'Este e-mail já está cadastrado.' });
+          }
+          console.error('Erro ao cadastrar usuário:', err);
+          return res.status(500).json({ message: 'Erro ao cadastrar usuário no banco de dados.' });
         }
-        console.error('Erro ao cadastrar usuário:', err);
-        return res.status(500).json({ message: 'Erro ao cadastrar usuário no banco de dados.' });
-      }
 
-      res.status(201).json({
-        message: 'Conta criada com sucesso!',
-        id_usuario: results.insertId
-      });
-    }
-  );
+        res.status(201).json({
+          message: 'Conta criada com sucesso!',
+          id_usuario: results.insertId
+        });
+      }
+    );
+  } catch (err) {
+    console.error('Erro ao criptografar senha:', err);
+    res.status(500).json({ message: 'Erro interno ao processar senha.' });
+  }
 });
 
 // Rota de Login
@@ -176,12 +189,12 @@ app.post('/api/login', (req, res) => {
   }
 
   const selectQuery = `
-    SELECT id_usuario, nome, email, faixa_etaria, tipo_perfil 
+    SELECT id_usuario, nome, email, senha_hash, faixa_etaria, tipo_perfil 
     FROM usuario 
-    WHERE email = ? AND senha_hash = ?
+    WHERE email = ?
   `;
 
-  connection.query(selectQuery, [email, senha], (err, results) => {
+  connection.query(selectQuery, [email], async (err, results) => {
     if (err) {
       console.error('Erro no login:', err);
       return res.status(500).json({ message: 'Erro ao consultar usuário no servidor.' });
@@ -191,9 +204,21 @@ app.post('/api/login', (req, res) => {
       return res.status(401).json({ message: 'E-mail ou senha inválidos.' });
     }
 
+    const usuario = results[0];
+
+    // Compara a senha digitada com o hash criptografado do banco
+    const senhaValida = await bcrypt.compare(senha, usuario.senha_hash);
+
+    if (!senhaValida) {
+      return res.status(401).json({ message: 'E-mail ou senha inválidos.' });
+    }
+
+    // Remove o hash antes de devolver os dados do usuário para o front-end
+    delete usuario.senha_hash;
+
     res.json({
       message: 'Login realizado com sucesso!',
-      usuario: results[0]
+      usuario
     });
   });
 });
@@ -207,23 +232,26 @@ app.get('/alunos', (req, res) => {
   });
 });
 
-  app.get('/idioma_preferido', (req, res) => {
-  connection.query('SELECT * FROM idioma_preferido', (err, results) => {
-    if (err) {
-      return res.status(500).json({ erro: 'Erro ao buscar idiomas'});
+app.get('/idioma_preferido/:id_usuario', (req, res) => {
+  const { id_usuario } = req.params;
+  connection.query(
+    'SELECT * FROM idioma_preferido WHERE id_usuario = ?',
+    [id_usuario],
+    (err, results) => {
+      if (err) {
+        return res.status(500).json({ erro: 'Erro ao buscar idiomas' });
+      }
+      res.json(results);
     }
-    res.json(results);
-  });
+  );
 });
 
-  // app.get('/progresso', (req, res) => {
-  // connection.query('SELECT * FROM progresso_aprendizado', (err, results) => {
 app.get('/progresso/:id_usuario', (req, res) => {
   console.log("chamou progresso no servidor");
   const { id_usuario } = req.params;
   console.log("o parametro ", id_usuario)
   connection.query(
-    `SELECT * FROM progresso_aprendizado WHERE id_usuario = ${id_usuario} ORDER BY data_registro DESC`,
+    'SELECT * FROM progresso_aprendizado WHERE id_usuario = ? ORDER BY data_registro DESC',
     [id_usuario],
     (err, results) => {
     if (err) {
