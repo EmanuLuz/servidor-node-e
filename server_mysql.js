@@ -63,13 +63,13 @@ connection.connect((err) => {
 
     // Cria a tabela 'idioma_preferido' caso ela não exista
     const createTableidiomaQuery = `
-        CREATE TABLE IF NOT EXISTS idioma_preferido(
+      CREATE TABLE IF NOT EXISTS idioma_preferido(
         id INT AUTO_INCREMENT PRIMARY KEY,
         id_usuario INT NOT NULL,
         nome VARCHAR(255) NOT NULL,
         idioma_preferido VARCHAR(10) DEFAULT 'pt',
         FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
-        )`;
+      )`;
 
     connection.query(createTableidiomaQuery, (err) => {
       if (err) {
@@ -99,17 +99,17 @@ connection.connect((err) => {
 
     // Cria a tabela 'vocabulario_recomendado' caso ela não exista
     const createTableVocabularioQuery = `
-    CREATE TABLE IF NOT EXISTS vocabulario_recomendado(
-      id_recomendacao INT AUTO_INCREMENT PRIMARY KEY,
-      id_usuario INT NOT NULL,
-      palavra_expressao VARCHAR(150) NOT NULL,
-      traducao VARCHAR(150) NOT NULL,
-      frequencia_uso INT DEFAULT 1,
-      estilo_vocabulario VARCHAR(20) NOT NULL DEFAULT 'simples',
-      tamanho_fonte INT NOT NULL DEFAULT 16,
-      data_ultima_ocorrencia DATE NOT NULL,
-      FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
-    )`;
+      CREATE TABLE IF NOT EXISTS vocabulario_recomendado(
+        id_recomendacao INT AUTO_INCREMENT PRIMARY KEY,
+        id_usuario INT NOT NULL,
+        palavra_expressao VARCHAR(150) NOT NULL,
+        traducao VARCHAR(150) NOT NULL,
+        frequencia_uso INT DEFAULT 1,
+        estilo_vocabulario VARCHAR(20) NOT NULL DEFAULT 'simples',
+        tamanho_fonte INT NOT NULL DEFAULT 16,
+        data_ultima_ocorrencia DATE NOT NULL,
+        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
+      )`;
 
     connection.query(createTableVocabularioQuery, (err) => {
       if (err) {
@@ -223,42 +223,27 @@ app.post('/api/login', (req, res) => {
   });
 });
 
-app.get('/alunos', (req, res) => {
-  connection.query('SELECT * FROM alunos', (err, results) => {
-    if (err) {
-      return res.status(500).json({ erro: 'Erro ao buscar alunos'});
-    }
-    res.json(results);
-  });
-});
+// app.get('/alunos', (req, res) => {
+//   connection.query('SELECT * FROM alunos', (err, results) => {
+//     if (err) {
+//       return res.status(500).json({ erro: 'Erro ao buscar alunos'});
+//     }
+//     res.json(results);
+//   });
+// });
 
-app.get('/idioma_preferido/:id_usuario', (req, res) => {
+app.get('/api/progresso/:id_usuario', (req, res) => {
   const { id_usuario } = req.params;
-  connection.query(
-    'SELECT * FROM idioma_preferido WHERE id_usuario = ?',
-    [id_usuario],
-    (err, results) => {
-      if (err) {
-        return res.status(500).json({ erro: 'Erro ao buscar idiomas' });
-      }
-      res.json(results);
-    }
-  );
-});
-
-app.get('/progresso/:id_usuario', (req, res) => {
-  console.log("chamou progresso no servidor");
-  const { id_usuario } = req.params;
-  console.log("o parametro ", id_usuario)
   connection.query(
     'SELECT * FROM progresso_aprendizado WHERE id_usuario = ? ORDER BY data_registro DESC',
     [id_usuario],
     (err, results) => {
-    if (err) {
-      return res.status(500).json({ erro: 'Erro ao buscar progresso de aprendizado'});
+      if (err) {
+        return res.status(500).json({ erro: 'Erro ao buscar progresso de aprendizado' });
+      }
+      res.json(results);
     }
-    res.json(results);
-  });
+  );
 });
 
 app.post('/api/progresso', (req, res) => {
@@ -274,9 +259,9 @@ app.post('/api/progresso', (req, res) => {
     [id_usuario, modulo_id, minutos_praticados, licoes_concluidas, data_registro],
     (err, results) => {
       if (err) {
-        return res.status(500).json({ erro: 'Erro ao registrar progresso de aprendizado'});
+        return res.status(500).json({ erro: 'Erro ao registrar progresso de aprendizado' });
       }
-      res.json({
+      res.status(201).json({
         id_progresso: results.insertId,
         id_usuario,
         modulo_id,
@@ -293,7 +278,7 @@ app.delete('/api/progresso/:id_progresso', (req, res) => {
   connection.query(
     'DELETE FROM progresso_aprendizado WHERE id_progresso = ?',
     [id_progresso],
-    (err, results) => {
+    (err) => {
       if (err) {
         return res.status(500).json({ message: 'Erro ao excluir registro.' });
       }
@@ -319,17 +304,33 @@ app.get('/api/vocabulario/:id_usuario', (req, res) => {
 });
 
 app.post('/api/vocabulario', (req, res) => {
-  const { id_usuario, palavra_expressao, traducao, frequencia_uso } = req.body;
+  const {
+    id_usuario,
+    palavra_expressao,
+    traducao,
+    frequencia_uso,
+    estilo_vocabulario,
+    tamanho_fonte
+  } = req.body;
   const dataHoje = new Date().toISOString().split('T')[0];
 
   const insertQuery = `
-    INSERT INTO vocabulario_recomendado (id_usuario, palavra_expressao, traducao, frequencia_uso, data_ultima_ocorrencia)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO vocabulario_recomendado 
+      (id_usuario, palavra_expressao, traducao, frequencia_uso, estilo_vocabulario, tamanho_fonte, data_ultima_ocorrencia)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `;
 
   connection.query(
     insertQuery,
-    [id_usuario, palavra_expressao, traducao, frequencia_uso || 1, dataHoje],
+    [
+      id_usuario,
+      palavra_expressao,
+      traducao,
+      frequencia_uso || 1,
+      estilo_vocabulario || 'simples',
+      tamanho_fonte || 16,
+      dataHoje
+    ],
     (err, results) => {
       if (err) {
         console.error('Erro ao salvar vocabulário:', err);
@@ -341,8 +342,27 @@ app.post('/api/vocabulario', (req, res) => {
         palavra_expressao,
         traducao,
         frequencia_uso: frequencia_uso || 1,
+        estilo_vocabulario: estilo_vocabulario || 'simples',
+        tamanho_fonte: tamanho_fonte || 16,
         data_ultima_ocorrencia: dataHoje
       });
+    }
+  );
+});
+
+app.put('/api/vocabulario/preferencias/:id_usuario', (req, res) => {
+  const { id_usuario } = req.params;
+  const { estilo_vocabulario, tamanho_fonte } = req.body;
+
+  connection.query(
+    'UPDATE vocabulario_recomendado SET estilo_vocabulario = ?, tamanho_fonte = ? WHERE id_usuario = ?',
+    [estilo_vocabulario || 'simples', tamanho_fonte || 16, id_usuario],
+    (err) => {
+      if (err) {
+        console.error('Erro ao atualizar preferências:', err);
+        return res.status(500).json({ message: 'Erro ao atualizar preferências.' });
+      }
+      res.json({ message: 'Preferências atualizadas com sucesso!' });
     }
   );
 });
@@ -352,7 +372,7 @@ app.delete('/api/vocabulario/:id_recomendacao', (req, res) => {
   connection.query(
     'DELETE FROM vocabulario_recomendado WHERE id_recomendacao = ?',
     [id_recomendacao],
-    (err, results) => {
+    (err) => {
       if (err) {
         console.error('Erro ao excluir palavra:', err);
         return res.status(500).json({ message: 'Erro ao excluir palavra.' });
@@ -361,7 +381,7 @@ app.delete('/api/vocabulario/:id_recomendacao', (req, res) => {
     }
   );
 });
-
+// rota para tradução
 app.get('/api/traducoes/:id_usuario', (req, res) => {
   const { id_usuario } = req.params;
   connection.query(
